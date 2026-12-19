@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVFShield Security Dashboard</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 25px;
+            font-family: Arial, sans-serif;
+            background: #f1f4f9;
+            color: #172554;
+        }
+
+        header {
+            background: #173b7a;
+            color: white;
+            padding: 20px 25px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 25px;
+        }
+
+        .logout {
+            background: white;
+            color: #173b7a;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        h2 {
+            margin-top: 28px;
+            color: #173b7a;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+            margin-top: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 22px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+        }
+
+        .stat-card h3 {
+            margin: 0 0 12px;
+            font-size: 16px;
+        }
+
+        .stat-card p {
+            margin: 0;
+            font-size: 28px;
+            font-weight: bold;
+            color: #173b7a;
+        }
+
+        .charts {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            margin-top: 18px;
+            align-items: start;
+        }
+
+        .chart-card {
+            background: white;
+            padding: 16px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+        }
+
+        .chart-card h3 {
+            text-align: center;
+            color: #173b7a;
+            margin: 3px 0 12px;
+            font-size: 17px;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 190px;
+            max-width: 240px;
+            margin: auto;
+        }
+
+        .table-card {
+            background: white;
+            padding: 18px;
+            border-radius: 10px;
+            margin-top: 20px;
+            overflow-x: auto;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 650px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        th {
+            background: #173b7a;
+            color: white;
+        }
+
+        .success {
+            color: #15803d;
+            font-weight: bold;
+        }
+
+        .failed {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        @media (max-width: 700px) {
+            .stats {
+                grid-template-columns: 1fr;
+            }
+
+            .charts {
+                grid-template-columns: 1fr;
+            }
+
+            body {
+                padding: 12px;
+            }
+
+            header h1 {
+                font-size: 19px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>SVFShield Security Dashboard</h1>
+    <button class="logout" onclick="logout()">Logout</button>
+</header>
+
+<h2>Security Overview</h2>
+
+<div class="stats">
+    <div class="stat-card">
+        <h3>Total Security Logs</h3>
+        <p id="total">0</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Successful Logins</h3>
+        <p id="success">0</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Failed Logins</h3>
+        <p id="failed">0</p>
+    </div>
+</div>
+
+<h2>Security Analytics</h2>
+
+<div class="charts">
+
+    <div class="chart-card">
+        <h3>Login Distribution</h3>
+        <div class="chart-container">
+            <canvas id="loginChart"></canvas>
+        </div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Event Distribution</h3>
+        <div class="chart-container">
+            <canvas id="eventChart"></canvas>
+        </div>
+    </div>
+
+</div>
+
+<h2>Recent Security Activity</h2>
+
+<div class="table-card">
+    <table>
+        <thead>
+        <tr>
+            <th>Username</th>
+            <th>Event Type</th>
+            <th>IP Address</th>
+            <th>Status</th>
+            <th>Date & Time</th>
+        </tr>
+        </thead>
+
+        <tbody id="logsTable">
+        <tr>
+            <td colspan="5">Loading...</td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+    let loginChart = null;
+    let eventChart = null;
+
+    async function loadDashboard() {
+        try {
+            const response = await fetch("/dashboard-data");
+
+            if (!response.ok) {
+                throw new Error("Dashboard data unavailable");
+            }
+
+            const data = await response.json();
+
+            document.getElementById("total").textContent = data.total;
+            document.getElementById("success").textContent = data.success;
+            document.getElementById("failed").textContent = data.failed;
+
+            createLoginChart(data);
+            createEventChart(data.eventStats || []);
+            showRecentLogs(data.recent || []);
+
+        } catch (error) {
+            console.error(error);
+
+            document.getElementById("logsTable").innerHTML =
+                '<tr><td colspan="5">Unable to load dashboard data.</td></tr>';
+        }
+    }
+
+    function createLoginChart(data) {
+        const ctx = document.getElementById("loginChart");
+
+        if (loginChart) {
+            loginChart.destroy();
+        }
+
+        loginChart = new Chart(ctx, {
+            type: "pie",
+            data: {
+                labels: ["Successful Logins", "Failed Logins"],
+                datasets: [{
+                    data: [data.success, data.failed],
+                    backgroundColor: ["#173b7a", "#ffffff"],
+                    borderColor: ["#173b7a", "#173b7a"],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: "bottom"
+                    }
+                }
+            }
+        });
+    }
+
+    function createEventChart(events) {
+        const ctx = document.getElementById("eventChart");
+
+        if (eventChart) {
+            eventChart.destroy();
+        }
+
+        const labels = events.map(item => item.eventType || "Unknown");
+        const values = events.map(item => Number(item.count));
+
+        const blueWhitePalette = [
+            "#173b7a",
+            "#ffffff",
+            "#789bd4",
+            "#dce8ff",
+            "#315a9b",
+            "#a9c2ed"
+        ];
+
+        eventChart = new Chart(ctx, {
+            type: "pie",
+            data: {
+                labels: labels.length ? labels : ["No event data"],
+                datasets: [{
+                    data: values.length ? values : [1],
+                    backgroundColor: labels.length
+                        ? labels.map((item, index) =>
+                            blueWhitePalette[index % blueWhitePalette.length])
+                        : ["#ffffff"],
+                    borderColor: "#173b7a",
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: "bottom"
+                    }
+                }
+            }
+        });
+    }
+
+    function showRecentLogs(logs) {
+        const table = document.getElementById("logsTable");
+
+        if (logs.length === 0) {
+            table.innerHTML =
+                '<tr><td colspan="5">No security logs found.</td></tr>';
+            return;
+        }
+
+        table.innerHTML = "";
+
+        logs.forEach(log => {
+            const row = document.createElement("tr");
+
+            const values = [
+                log.username,
+                log.eventType,
+                log.ipAddress,
+                log.status,
+                log.time
+            ];
+
+            values.forEach((value, index) => {
+                const cell = document.createElement("td");
+                cell.textContent = value || "-";
+
+                if (index === 3) {
+                    cell.className =
+                        String(value).toUpperCase() === "SUCCESS"
+                            ? "success"
+                            : "failed";
+                }
+
+                row.appendChild(cell);
+            });
+
+            table.appendChild(row);
+        });
+    }
+
+    function logout() {
+        window.location.href = "/index.html";
+    }
+
+    loadDashboard();
+</script>
+
+</body>
+</html>
